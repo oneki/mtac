@@ -4028,6 +4028,79 @@ END;]]> </definition>
 		</idxelement>
 </index>
 
+<table name="account_deletion_request" layers="0" collapse-mode="1" max-obj-count="12" z-value="0">
+	<schema name="public"/>
+	<role name="postgres"/>
+	<comment> <![CDATA[Account deletion requests of the Fuzz app (#849, D-109): a user asks, an administrator of the home company or Fuzz support deletes the account in the Console before due_at. Nothing is deleted automatically. user_uid and company_uid are uids without foreign key: the row is the proof that the request was handled and outlives the account; no name nor e-mail in it. One open request per user (partial unique index). reminded_at: reminder mail sent. Closed rows are purged 12 months after closed_at.]]> </comment>
+	<position x="2180" y="3840"/>
+	<column name="id" not-null="true">
+		<type name="bigserial" length="0"/>
+	</column>
+	<column name="user_uid" not-null="true">
+		<type name="varchar" length="255"/>
+	</column>
+	<column name="company_uid">
+		<type name="varchar" length="255"/>
+	</column>
+	<column name="status" not-null="true" default-value="'PENDING'">
+		<type name="varchar" length="16"/>
+	</column>
+	<column name="requested_at" not-null="true" default-value="now()">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="due_at" not-null="true">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="reminded_at">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="closed_at">
+		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="closed_by">
+		<type name="varchar" length="255"/>
+	</column>
+	<constraint name="account_deletion_request_pk" type="pk-constr" table="public.account_deletion_request">
+		<columns names="id" ref-type="src-columns"/>
+	</constraint>
+	<constraint name="account_deletion_request_status_ck" type="ck-constr" table="public.account_deletion_request">
+			<expression> <![CDATA[status IN ('PENDING', 'CANCELLED', 'DONE')]]> </expression>
+	</constraint>
+	<constraint name="account_deletion_request_closed_ck" type="ck-constr" table="public.account_deletion_request">
+			<expression> <![CDATA[(status = 'PENDING') = (closed_at IS NULL)]]> </expression>
+	</constraint>
+</table>
+
+<index name="account_deletion_request_user_pending_uq" table="public.account_deletion_request"
+	 concurrent="false" unique="true" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="0">
+		<idxelement use-sorting="false">
+			<column name="user_uid"/>
+		</idxelement>
+		<predicate><![CDATA[status = 'PENDING']]></predicate>
+</index>
+
+<index name="account_deletion_request_pending_idx" table="public.account_deletion_request"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="0">
+		<idxelement use-sorting="false">
+			<column name="company_uid"/>
+		</idxelement>
+		<idxelement use-sorting="false">
+			<column name="due_at"/>
+		</idxelement>
+		<predicate><![CDATA[status = 'PENDING']]></predicate>
+</index>
+
+<index name="account_deletion_request_closed_idx" table="public.account_deletion_request"
+	 concurrent="false" unique="false" fast-update="false" buffering="false" nulls-not-distinct="false"
+	 index-type="btree" factor="0">
+		<idxelement use-sorting="false">
+			<column name="closed_at"/>
+		</idxelement>
+		<predicate><![CDATA[closed_at IS NOT NULL]]></predicate>
+</index>
+
 <table name="charge_request" layers="0" collapse-mode="1" max-obj-count="16" z-value="0">
 	<schema name="public"/>
 	<role name="postgres"/>
@@ -4133,10 +4206,10 @@ END;]]> </definition>
 		<predicate><![CDATA[cancel_due_at IS NOT NULL]]></predicate>
 </index>
 
-<table name="mobile_device" layers="0" collapse-mode="1" max-obj-count="15" z-value="0">
+<table name="mobile_device" layers="0" collapse-mode="1" max-obj-count="16" z-value="0">
 	<schema name="public"/>
 	<role name="postgres"/>
-	<comment> <![CDATA[Phones that receive the push notifications of the mobile app (#813), one row per installation of the app (installation_id created by the app at first launch). The row moves to another user when that user signs in on the phone; push_token is unique, so a token moves with its installation. apns_environment: APNs gateway of an iOS build (sandbox or production), never set on Android. app_identity: bundle id / package name, one of the identities of the environment of the server. A token APNs or FCM reports invalid deletes the row; rows unseen for 90 days (no registration, no accepted push) are deleted by the push-delivery-housekeeping job.]]> </comment>
+	<comment> <![CDATA[Phones that receive the push notifications of the mobile app (#813), one row per installation of the app (installation_id created by the app at first launch). The row moves to another user when that user signs in on the phone; push_token is unique, so a token moves with its installation. apns_environment: APNs gateway of an iOS build (sandbox or production), never set on Android. app_identity: bundle id / package name, one of the identities of the environment of the server. A token APNs or FCM reports invalid deletes the row; rows unseen for 90 days (no registration, no accepted push) are deleted by the push-delivery-housekeeping job. p1_alerts: the installation plays the P1 sound (D-112).]]> </comment>
 	<position x="2700" y="2440"/>
 	<column name="installation_id" not-null="true">
 		<type name="uuid" length="0"/>
@@ -4170,6 +4243,9 @@ END;]]> </definition>
 	</column>
 	<column name="last_seen_at" not-null="true" default-value="now()">
 		<type name="timestamp with time zone" length="0" with-timezone="true"/>
+	</column>
+	<column name="p1_alerts" not-null="true" default-value="false">
+		<type name="boolean" length="0"/>
 	</column>
 	<constraint name="mobile_device_pk" type="pk-constr" table="public.mobile_device">
 		<columns names="installation_id" ref-type="src-columns"/>
