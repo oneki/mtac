@@ -301,6 +301,7 @@ public abstract class ResourceService<U extends UpsertRequest, E extends Resourc
                 throw new BusinessException("FORBIDDEN", "Forbidden access");
             }
             resourceRepository.update(resourceEntity);
+            status = true;
             return UpsertResponse.<E>builder()
                     .status(UpsertResponse.Status.Success)
                     .resource(resourceEntity)
@@ -414,6 +415,7 @@ public abstract class ResourceService<U extends UpsertRequest, E extends Resourc
                 throw new BusinessException("FORBIDDEN", "Forbidden access");
             }
             resourceRepository.delete(resourceEntity.getId());
+            status = true;
             return UpsertResponse.<Void>builder()
                     .status(UpsertResponse.Status.Success)
                     .build();
@@ -441,6 +443,7 @@ public abstract class ResourceService<U extends UpsertRequest, E extends Resourc
                 throw new BusinessException("FORBIDDEN", "Forbidden access");
             }
             resourceRepository.delete(resourceEntity.getLinkId());
+            status = true;
             return UpsertResponse.<Void>builder()
                     .status(UpsertResponse.Status.Success)
                     .build();
