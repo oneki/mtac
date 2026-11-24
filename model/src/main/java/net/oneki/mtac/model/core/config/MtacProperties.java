@@ -65,6 +65,9 @@ public class MtacProperties {
     private int consentStepUpSec = 900;
     private String tenantsScope = "tenants"; // scope that adds the tenant / role claims
     private String templatesPath = "mtac/templates/oidc"; // classpath folder of the hosted pages (login, mfa, logout, error)
+    // base URL of the font files the hosted pages load ({{fontsUrl}} in the templates, without a trailing slash);
+    // its origin is added to the font-src of their Content-Security-Policy. Empty: no font of another origin
+    private String pageFontsUrl;
     // languages of the hosted pages (BCP-47 language codes), the first one by default; texts from the Spring
     // MessageSource ({{@key}} in the templates), see OidcPageMessages
     private List<String> locales = new ArrayList<>(List.of("en"));

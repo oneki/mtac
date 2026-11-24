@@ -881,6 +881,12 @@ public class OidcEndpoints {
       var item = new HashMap<String, String>();
       item.put("name", scope);
       item.put("label", consentService.scopeLabel(scope));
+      // the label in the language of the page when the application has it (page() translates it); a label
+      // configured in mtac.openid.server.scope-labels stays as written
+      var configured = mtacProperties.getOpenId().getServer().getScopeLabels();
+      if (configured == null || configured.get(scope) == null || configured.get(scope).isBlank()) {
+        item.put(LABEL_KEY, SCOPE_LABEL_PREFIX + scope.replace(':', '.'));
+      }
       items.add(item);
     }
     model.put(AUTHORIZE_LOCALES, params.get("ui_locales"));
@@ -1506,8 +1512,11 @@ public class OidcEndpoints {
     // a user who never validated a code has to enrol the secret first
     if (!Boolean.TRUE.equals(user.getMfaActive()) && user.getTotpSecret() != null) {
       var issuerName = mtacProperties.getOpenId().getServer().getTotpIssuerName();
+      var otpAuthUri = TotpQrCode.otpAuthUri(issuerName, user.getLabel(), user.getTotpSecret());
       model.put("totpSecret", user.getTotpSecret());
-      model.put("qrCode", TotpQrCode.dataUri(TotpQrCode.otpAuthUri(issuerName, user.getLabel(), user.getTotpSecret())));
+      model.put("qrCode", TotpQrCode.dataUri(otpAuthUri));
+      // a phone cannot scan the code it shows: a link opens the authenticator app with the same key
+      model.put("otpAuthUri", otpAuthUri);
     }
     return page("mfa", model, status, request, context.client(), new HttpHeaders());
   }
@@ -1568,14 +1577,72 @@ public class OidcEndpoints {
     model.put("lang", locale.toLanguageTag());
     model.computeIfPresent("error", (name, text) -> messages.translateKnown(text, locale));
     model.computeIfPresent("message", (name, text) -> messages.translateKnown(text, locale));
+    var translatedLists = translateLabels(lists, messages, locale);
+
+    // fonts of another origin (pub.fuzz.energy for Fuzz): {{fontsUrl}} in the templates, allowed by font-src
+    var fontsUrl = mtacProperties.getOpenId().getServer().getPageFontsUrl();
+    var fontsOrigin = origin(fontsUrl);
+    var fontSrc = "";
+    if (fontsOrigin != null) {
+      model.put("fontsUrl", fontsUrl.endsWith("/") ? fontsUrl.substring(0, fontsUrl.length() - 1) : fontsUrl);
+      fontSrc = " font-src " + fontsOrigin + ";";
+    }
     headers.setContentType(new MediaType("text", "html", StandardCharsets.UTF_8));
     headers.add(HttpHeaders.CACHE_CONTROL, "no-store");
-    headers.add("Content-Security-Policy", "default-src 'none'; style-src 'nonce-" + nonce
-        + "'; img-src 'self' data:; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'");
+    // the inline <style> and <script> of a page carry the nonce; nothing else runs or styles the page
+    headers.add("Content-Security-Policy", "default-src 'none'; style-src 'nonce-" + nonce + "'; script-src 'nonce-"
+        + nonce + "'; img-src 'self' data:;" + fontSrc + " form-action " + formAction
+        + "; frame-ancestors 'none'; base-uri 'none'");
     headers.add("X-Frame-Options", "DENY");
     headers.add("X-Content-Type-Options", "nosniff");
     headers.add("Referrer-Policy", "no-referrer");
-    return ResponseEntity.status(status).headers(headers).body(pageRenderer.render(template, model, lists, locale));
+    return ResponseEntity.status(status).headers(headers)
+        .body(pageRenderer.render(template, model, translatedLists, locale));
+  }
+
+  /** Field of a list item naming the message of its {@code label} (the label stays as is without it). */
+  static final String LABEL_KEY = "labelKey";
+  /** Messages of the scopes on the consent page: {@code oidc.scope.<scope, ':' written '.'>}. */
+  static final String SCOPE_LABEL_PREFIX = "oidc.scope.";
+
+  /** The lists with each {@code label} in the language of the page when its {@link #LABEL_KEY} message exists. */
+  private static Map<String, List<Map<String, String>>> translateLabels(Map<String, List<Map<String, String>>> lists,
+      OidcPageMessages messages, Locale locale) {
+    if (lists == null || lists.isEmpty()) {
+      return lists;
+    }
+    var result = new HashMap<String, List<Map<String, String>>>();
+    lists.forEach((name, items) -> {
+      var copies = new ArrayList<Map<String, String>>();
+      for (var item : items) {
+        var copy = new HashMap<String, String>(item);
+        var key = copy.remove(LABEL_KEY);
+        if (key != null) {
+          copy.put("label", messages.text(key, copy.get("label"), locale));
+        }
+        copies.add(copy);
+      }
+      result.put(name, copies);
+    });
+    return result;
+  }
+
+  /** Scheme, host and port of an absolute http(s) URL; null when blank or not such a URL. */
+  static String origin(String url) {
+    if (url == null || url.isBlank()) {
+      return null;
+    }
+    try {
+      var uri = URI.create(url.trim());
+      var scheme = uri.getScheme();
+      if (uri.getHost() == null || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
+        return null;
+      }
+      return scheme.toLowerCase(Locale.ROOT) + "://" + uri.getHost().toLowerCase(Locale.ROOT)
+          + (uri.getPort() >= 0 ? ":" + uri.getPort() : "");
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   private static Set<String> origins(MtacOidcClient client) {
